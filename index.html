@@ -3,71 +3,118 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>KOROSOFT Utility - Image Converter</title>
+    <title>KOROSOFT Bulk Converter - JPG to WebP</title>
     <style>
-        body { font-family: sans-serif; background: #121212; color: #e0e0e0; display: flex; justify-content: center; padding: 50px; }
-        .card { background: #1e1e1e; padding: 30px; border-radius: 8px; border: 1px solid #333; width: 100%; max-width: 500px; text-align: center; }
-        h2 { color: #00ffcc; margin-top: 0; }
-        input { margin: 20px 0; color: #fff; }
-        #preview { margin-top: 20px; display: none; }
-        .btn { background: #00ffcc; color: #000; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; text-decoration: none; display: inline-block; }
-        .info { font-size: 0.8em; color: #888; margin-top: 15px; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #0f0f0f; color: #e0e0e0; display: flex; justify-content: center; padding: 20px; }
+        .card { background: #181818; padding: 30px; border-radius: 12px; border: 1px solid #333; width: 100%; max-width: 700px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        h2 { color: #00ffcc; margin-top: 0; letter-spacing: 1px; }
+        .drop-zone { border: 2px dashed #00ffcc; padding: 40px; border-radius: 8px; cursor: pointer; transition: 0.3s; margin-bottom: 20px; background: #1e1e1e; }
+        .drop-zone:hover { background: #252525; border-color: #fff; }
+        #file-list { text-align: left; max-height: 300px; overflow-y: auto; background: #111; padding: 10px; border-radius: 4px; margin-top: 20px; display: none; }
+        .file-item { display: flex; justify-content: space-between; align-items: center; padding: 8px; border-bottom: 1px solid #222; font-size: 0.9em; }
+        .file-item:last-child { border: none; }
+        .btn-bulk { background: #00ffcc; color: #000; padding: 12px 24px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; margin-top: 20px; width: 100%; transition: 0.3s; }
+        .btn-bulk:hover { background: #00cca3; transform: translateY(-2px); }
+        .btn-bulk:disabled { background: #444; cursor: not-allowed; }
+        .status { font-size: 0.8em; color: #00ffcc; }
     </style>
 </head>
 <body>
 
 <div class="card">
-    <h2>Utility: JPG to WebP</h2>
-    <p>Convert your Quest Planner assets for Web performance.</p>
+    <h2>KOROSOFT Bulk Utility</h2>
+    <p>Efficiently convert multiple Quest Planner assets to WebP.</p>
     
-    <input type="file" id="upload" accept="image/jpeg, image/jpg">
-    <br>
-    <canvas id="canvas" style="display:none;"></canvas>
-    
-    <div id="preview">
-        <p id="size-info"></p>
-        <a id="downloadLink" class="btn">Download WebP</a>
+    <div class="drop-zone" id="drop-zone">
+        Drop multiple JPG files here or click to select
+        <input type="file" id="upload" accept="image/jpeg, image/jpg" multiple style="display:none;">
     </div>
 
-    <div class="info">Powered by KOROSOFT System v.0.0.1</div>
+    <div id="file-list"></div>
+    
+    <button id="convert-all" class="btn-bulk" disabled>CONVERT & DOWNLOAD ALL (.ZIP)</button>
+    
+    <canvas id="canvas" style="display:none;"></canvas>
+    <div style="font-size: 0.7em; color: #666; margin-top: 20px;">
+        KOROSOFT System v.0.0.2 (Bulk Mode) | Organized Architecture
+    </div>
 </div>
 
+<!-- Library JSZip buat nge-pack jadi satu ZIP biar lu gak download satu-satu -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
 <script>
+    const dropZone = document.getElementById('drop-zone');
     const upload = document.getElementById('upload');
+    const fileList = document.getElementById('file-list');
+    const convertBtn = document.getElementById('convert-all');
     const canvas = document.getElementById('canvas');
     const ctx = canvas.getContext('2d');
-    const preview = document.getElementById('preview');
-    const downloadLink = document.getElementById('downloadLink');
-    const sizeInfo = document.getElementById('size-info');
 
-    upload.addEventListener('change', (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
+    let selectedFiles = [];
 
-        const reader = new FileReader();
-        reader.onload = (event) => {
-            const img = new Image();
-            img.onload = () => {
-                // Set canvas size to match image
-                canvas.width = img.width;
-                canvas.height = img.height;
-                ctx.drawImage(img, 0, 0);
+    dropZone.onclick = () => upload.click();
 
-                // Convert to WebP (Quality 0.8 is sweet spot)
-                const webpData = canvas.toDataURL('image/webp', 0.8);
-                
-                // Prepare Download
-                downloadLink.href = webpData;
-                downloadLink.download = file.name.replace(/\.[^/.]+$/, "") + ".webp";
-                
-                // Show info
-                sizeInfo.innerText = `Original: ${(file.size / 1024).toFixed(2)} KB | Target: WebP Optimized`;
-                preview.style.display = 'block';
+    upload.onchange = (e) => handleFiles(e.target.files);
+
+    function handleFiles(files) {
+        selectedFiles = Array.from(files);
+        if (selectedFiles.length > 0) {
+            fileList.innerHTML = '';
+            fileList.style.display = 'block';
+            convertBtn.disabled = false;
+            
+            selectedFiles.forEach(file => {
+                const item = document.createElement('div');
+                item.className = 'file-item';
+                item.innerHTML = `<span>${file.name}</span> <span class="status">Ready</span>`;
+                fileList.appendChild(item);
+            });
+        }
+    }
+
+    convertBtn.onclick = async () => {
+        convertBtn.disabled = true;
+        convertBtn.innerText = 'PROCESSING...';
+        
+        const zip = new JSZip();
+        
+        for (let i = 0; i < selectedFiles.length; i++) {
+            const file = selectedFiles[i];
+            const img = await loadImage(file);
+            
+            canvas.width = img.width;
+            canvas.height = img.height;
+            ctx.drawImage(img, 0, 0);
+            
+            const webpBlob = await new Promise(res => canvas.toBlob(res, 'image/webp', 0.8));
+            const newFileName = file.name.replace(/\.[^/.]+$/, "") + ".webp";
+            
+            zip.file(newFileName, webpBlob);
+            fileList.children[i].querySelector('.status').innerText = 'Done';
+        }
+
+        const content = await zip.generateAsync({type: "blob"});
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(content);
+        link.download = "KOROSOFT_Assets_WebP.zip";
+        link.click();
+        
+        convertBtn.disabled = false;
+        convertBtn.innerText = 'CONVERT & DOWNLOAD ALL (.ZIP)';
+    };
+
+    function loadImage(file) {
+        return new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => resolve(img);
+                img.src = e.target.result;
             };
-            img.src = event.target.result;
-        };
-        reader.readAsDataURL(file);
-    });
+            reader.readAsDataURL(file);
+        });
+    }
 </script>
 
 </body>
